@@ -264,8 +264,27 @@
   var ytCards = [];
   function ytReset(o) {
     var f = $('iframe', o.card); if (f) f.remove();
-    o.card.classList.remove('playing');
+    var c = $('.yt-ctrl', o.card); if (c) c.remove();
+    o.card.classList.remove('playing', 'yt-paused');
   }
+  function ytCmd(f, func) {
+    if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: func, args: [] }), '*');
+  }
+  // Estado del reproductor (1 = reproduciendo, 2 = pausa, 0 = terminó)
+  window.addEventListener('message', function (e) {
+    if (e.origin.indexOf('youtube.com') === -1) return;
+    var data; try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (err) { return; }
+    if (!data) return;
+    var st = data.event === 'onStateChange' ? data.info : (data.info && data.info.playerState);
+    if (st === undefined || st === null) return;
+    ytCards.forEach(function (o) {
+      var f = $('iframe', o.card);
+      if (!f || f.contentWindow !== e.source) return;
+      if (st === 0) ytReset(o);                       // al terminar vuelve la miniatura
+      else if (st === 2) o.card.classList.add('yt-paused');
+      else if (st === 1) o.card.classList.remove('yt-paused');
+    });
+  });
   var ytIO = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
     entries.forEach(function (en) {
       if (!en.isIntersecting) ytCards.forEach(function (o) { if (o.card === en.target) ytReset(o); });
@@ -295,16 +314,28 @@
 
       var o = { card: card };
       var play = function () {
-        if (card.classList.contains('playing')) return;
+        if (card.classList.contains('playing')) { var cf = $('iframe', card); ytCmd(cf, card.classList.contains('yt-paused') ? 'playVideo' : 'pauseVideo'); return; }
         ytCards.forEach(function (x) { if (x !== o) ytReset(x); });
         var f = document.createElement('iframe');
-        f.src = 'https://www.youtube.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0&modestbranding=1';
+        f.src = 'https://www.youtube.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0&modestbranding=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&enablejsapi=1' + (/^https?:$/.test(location.protocol) ? '&origin=' + encodeURIComponent(location.origin) : '');
         f.title = alt + ' ' + (i + 1);
         f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
         f.allowFullscreen = true;
         f.setAttribute('frameborder', '0');
         card.appendChild(f);
         card.classList.add('playing');
+        // Control propio: aparece solo al pasar el cursor (siempre visible si está en pausa)
+        var ctrl = document.createElement('button');
+        ctrl.type = 'button'; ctrl.className = 'yt-ctrl'; ctrl.setAttribute('aria-label', 'Pausar / reanudar');
+        ctrl.innerHTML = '<span></span>';
+        ctrl.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          ytCmd(f, card.classList.contains('yt-paused') ? 'playVideo' : 'pauseVideo');
+        });
+        card.appendChild(ctrl);
+        f.addEventListener('load', function () {
+          f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+        });
       };
       card.addEventListener('click', play);
       card.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); play(); } });

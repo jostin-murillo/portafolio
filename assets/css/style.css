@@ -259,7 +259,19 @@ h1, h2, h3, h4 { font-weight: 800; letter-spacing: -.02em; line-height: 1.05; }
 .video-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(12px, 1.8vw, 22px); }
 .video-card { position: relative; aspect-ratio: 9 / 16; background: var(--panel); border: 1px solid var(--line); overflow: hidden; cursor: pointer; }
 .video-card video, .video-card .yt-thumb { width: 100%; height: 100%; object-fit: cover; background: var(--panel); }
-.video-card iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; z-index: 3; }
+.video-card iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; z-index: 3; pointer-events: none; }
+/* Control propio sobre el video de YouTube: solo se ve al pasar el cursor (o en pausa) */
+.yt-ctrl { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; width: 100%; height: 100%; background: none; cursor: pointer; }
+.yt-ctrl span { width: 60px; height: 60px; border-radius: 50%; background: var(--yellow); display: grid; place-items: center; opacity: 0; transform: scale(.9); transition: opacity .25s, transform .25s var(--ease); }
+.yt-ctrl span::before, .yt-ctrl span::after { content: ""; grid-area: 1 / 1; }
+/* icono pausa (reproduciendo) */
+.yt-ctrl span::before { width: 6px; height: 22px; background: var(--bg); margin-right: 10px; box-shadow: 12px 0 0 var(--bg); }
+.yt-ctrl span::after { display: none; }
+.video-card:hover .yt-ctrl span, .yt-ctrl:focus-visible span { opacity: 1; transform: none; }
+/* icono play (en pausa) */
+.video-card.yt-paused .yt-ctrl span { opacity: 1; transform: none; }
+.video-card.yt-paused .yt-ctrl span::before { width: 0; height: 0; background: none; box-shadow: none; margin: 0 0 0 4px; border-left: 16px solid var(--bg); border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
+@media (hover: none) { .yt-ctrl span { opacity: 0; } }
 .video-play {
   position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(180deg, transparent 55%, rgba(26, 27, 28, .55));
   transition: opacity .3s;
