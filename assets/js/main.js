@@ -100,24 +100,10 @@
   /* ---------- Detección automática de archivos ---------- */
   // Busca 1.ext, 2.ext, 3.ext … hasta que falte uno. Sin límite práctico (MAX).
   var EXTS = ['png', 'jpg', 'jpeg', 'webp', 'PNG', 'JPG', 'JPEG'];
-  var VEXTS = ['mp4', 'MP4', 'webm', 'mov'];
-  var TEXTS = ['jpg', 'png', 'jpeg', 'webp', 'JPG', 'PNG', 'JPEG'];
   var MAX = 60, BATCH = 10;
   var canFetch = typeof fetch === 'function' && location.protocol !== 'file:';
 
   function exists(url) {
-    // Videos: se comprueban cargando sus metadatos (funciona también abriendo el HTML como archivo local)
-    if (/\.(mp4|webm|mov)$/i.test(url)) {
-      return new Promise(function (res) {
-        var v = document.createElement('video'), done = false;
-        var end = function (ok) { if (done) return; done = true; v.removeAttribute('src'); v.load(); res(ok); };
-        v.preload = 'metadata'; v.muted = true;
-        v.onloadedmetadata = function () { end(true); };
-        v.onerror = function () { end(false); };
-        setTimeout(function () { end(false); }, 8000);
-        v.src = url;
-      });
-    }
     if (canFetch) {
       return fetch(url, { method: 'HEAD' }).then(function (r) { return r.ok; }, function () { return false; });
     }
@@ -274,57 +260,56 @@
     });
   });
 
-  /* ---------- Videos: miniatura propia (1.jpg junto a 1.mp4) ---------- */
-  var videos = [];
-  var vio = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+  /* ---------- Videos de YouTube (miniatura de YouTube; el iframe se carga solo al dar play) ---------- */
+  var ytCards = [];
+  function ytReset(o) {
+    var f = $('iframe', o.card); if (f) f.remove();
+    o.card.classList.remove('playing');
+  }
+  var ytIO = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
     entries.forEach(function (en) {
-      if (!en.isIntersecting) videos.forEach(function (o) { if (o.card === en.target && !o.v.paused) o.v.pause(); });
+      if (!en.isIntersecting) ytCards.forEach(function (o) { if (o.card === en.target) ytReset(o); });
     });
   }, { threshold: 0.1 }) : null;
 
   $$('.video-grid').forEach(function (g) {
-    var folder = g.getAttribute('data-folder'), alt = g.getAttribute('data-alt') || 'Video';
-    // Detecta 1.mp4, 2.mp4, 3.mp4 … hasta que falte uno
-    findSeries(folder, VEXTS).then(function (srcs) {
-      if (!srcs.length) {
-        var note = document.createElement('p'); note.className = 'grid-note';
-        note.textContent = 'No se encontró ' + folder + '/1.mp4 — revisa que la carpeta y el nombre del primer video sean exactos (1.mp4, 2.mp4, 3.mp4…).';
-        g.appendChild(note); return;
-      }
-      srcs.forEach(function (src, i) {
-        var card = document.createElement('div');
-        card.className = 'video-card'; card.setAttribute('role', 'button'); card.tabIndex = 0;
-        card.setAttribute('aria-label', 'Reproducir ' + alt + ' ' + (i + 1));
-        var v = document.createElement('video');
-        v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
-        v.loop = false; v.preload = 'none';
-        var ov = document.createElement('div'); ov.className = 'video-play'; ov.innerHTML = '<span></span>';
-        card.appendChild(v); card.appendChild(ov);
+    var alt = g.getAttribute('data-alt') || 'Video';
+    $$('.video-card[data-yt]', g).forEach(function (card, i) {
+      var id = card.getAttribute('data-yt');
+      card.setAttribute('role', 'button'); card.tabIndex = 0;
+      card.setAttribute('aria-label', 'Reproducir ' + alt + ' ' + (i + 1));
 
-        // Miniatura independiente: misma carpeta y mismo nombre que el video (1.jpg, 1.png …)
-        var base = src.replace(/\.(mp4|webm|mov)$/i, '');
-        findOne(base, TEXTS).then(function (thumb) {
-          if (thumb) { v.poster = thumb; v.src = src; }
-          else { v.preload = 'metadata'; v.src = src + '#t=0.1'; } // sin miniatura: primer frame
-        });
-
-        var toggle = function () {
-          if (v.paused) {
-            videos.forEach(function (o) { if (o.v !== v) o.v.pause(); });
-            if (v.preload === 'none') v.preload = 'auto';
-            var p = v.play(); if (p && p.catch) p.catch(function () {});
-          } else { v.pause(); }
-        };
-        card.addEventListener('click', toggle);
-        card.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } });
-        v.addEventListener('play', function () { card.classList.add('playing'); });
-        v.addEventListener('pause', function () { card.classList.remove('playing'); });
-        // Al terminar vuelve a mostrarse la miniatura
-        v.addEventListener('ended', function () { card.classList.remove('playing'); if (v.poster) { v.load(); } else { v.currentTime = 0.1; } });
-        videos.push({ v: v, card: card });
-        g.appendChild(card);
-        if (vio) vio.observe(card);
+      // Miniatura de YouTube (si no existe la de máxima calidad, prueba las siguientes)
+      var thumbs = ['maxresdefault', 'sddefault', 'hqdefault'], t = 0;
+      var img = document.createElement('img');
+      img.className = 'yt-thumb'; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+      var setThumb = function () { img.src = 'https://i.ytimg.com/vi/' + id + '/' + thumbs[t] + '.jpg'; };
+      img.addEventListener('error', function () { if (t < thumbs.length - 1) { t++; setThumb(); } });
+      img.addEventListener('load', function () {
+        // YouTube devuelve una imagen de 120x90 cuando no existe la versión grande
+        if (img.naturalWidth <= 120 && t < thumbs.length - 1) { t++; setThumb(); }
       });
+      setThumb();
+      var ov = document.createElement('div'); ov.className = 'video-play'; ov.innerHTML = '<span></span>';
+      card.appendChild(img); card.appendChild(ov);
+
+      var o = { card: card };
+      var play = function () {
+        if (card.classList.contains('playing')) return;
+        ytCards.forEach(function (x) { if (x !== o) ytReset(x); });
+        var f = document.createElement('iframe');
+        f.src = 'https://www.youtube.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0&modestbranding=1';
+        f.title = alt + ' ' + (i + 1);
+        f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+        f.allowFullscreen = true;
+        f.setAttribute('frameborder', '0');
+        card.appendChild(f);
+        card.classList.add('playing');
+      };
+      card.addEventListener('click', play);
+      card.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); play(); } });
+      ytCards.push(o);
+      if (ytIO) ytIO.observe(card);
     });
   });
 
