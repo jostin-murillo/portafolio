@@ -237,6 +237,7 @@ h1, h2, h3, h4 { font-weight: 800; letter-spacing: -.02em; line-height: 1.05; }
 }
 .car-track::-webkit-scrollbar { display: none; }
 .car-slide { flex: 0 0 100%; scroll-snap-align: start; aspect-ratio: 3 / 4; cursor: zoom-in; }
+.carousel-grid.square .car-slide { aspect-ratio: 1 / 1; }
 .car-slide img { width: 100%; height: 100%; object-fit: cover; }
 .car-btn {
   position: absolute; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border-radius: 50%;
